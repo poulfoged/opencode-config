@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Usage: mark.sh <PREFIX> <COLOUR> [TITLE]   e.g. mark.sh PR Aqua
+# Usage: mark.sh <PREFIX> <COLOUR> [TITLE] [DESCRIPTION]   e.g. mark.sh PR Aqua
 # Prefixes the cmux workspace and OpenCode session title with "<PREFIX>: "
 # (replacing any existing upper-case prefix such as "STORY: " or "BLOCK: ") and
 # colours the cmux workspace. Example: "BLOCK: IAG-653: Hydrator" -> "PR: IAG-653: Hydrator".
 # With TITLE, the text after the prefix is replaced, keeping a leading ticket key:
 # mark.sh PR Aqua "Slow startup" turns "BLOCK: IAG-653: Hydrator" into "PR: IAG-653: Slow startup".
+# With DESCRIPTION, the cmux workspace description is set too; pass "" as TITLE to keep the title.
 set -euo pipefail
 
 prefix="${1:-}"
 color="${2:-}"
 new_title="${3:-}"
+description="${4:-}"
 if ! [[ "$prefix" =~ ^[A-Z][A-Z\ ]*$ ]] || [ -z "$color" ]; then
-  echo "usage: mark.sh <UPPERCASE PREFIX> <cmux colour name> [TITLE]" >&2
+  echo "usage: mark.sh <UPPERCASE PREFIX> <cmux colour name> [TITLE] [DESCRIPTION]" >&2
   exit 2
 fi
 
@@ -70,8 +72,12 @@ if [ -n "${CMUX_WORKSPACE_ID:-}" ]; then
     || echo "mark: warning: could not rename cmux workspace" >&2
   cmux workspace-action --action set-color --color "$color" --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 \
     || echo "mark: warning: could not set cmux workspace colour" >&2
+  if [ -n "$description" ]; then
+    cmux workspace-action --action set-description --description "$description" --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 \
+      || echo "mark: warning: could not set cmux workspace description" >&2
+  fi
 else
-  echo "mark: warning: CMUX_WORKSPACE_ID not set; skipped workspace rename and colour" >&2
+  echo "mark: warning: CMUX_WORKSPACE_ID not set; skipped workspace rename, colour and description" >&2
 fi
 
 if [ -n "${OPENCODE_SESSION_ID:-}" ]; then
@@ -85,3 +91,5 @@ else
 fi
 
 echo "Title: $title"
+[ -n "$description" ] && echo "Description: $description"
+exit 0

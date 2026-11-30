@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: story.sh [JIRA-KEY]
 # Fetches a Jira story, opens it as a cmux browser tab, and names the cmux
-# workspace and OpenCode session "<KEY>: <summary>". Read-only against Jira.
+# workspace and OpenCode session "<KEY>: <summary>" and describes the workspace
+# with the issue type, status, summary and URL. Read-only against Jira.
 # Also creates ~/work/<KEY>/ (override with STORY_WORK_DIR) holding a git
 # worktree of the current repo, then restarts the story in a new cmux workspace
 # whose shell and OpenCode both start in that worktree.
@@ -36,6 +37,8 @@ raw="$(jira issue view "$key" --raw 2>&1)" || {
 summary="$(printf '%s' "$raw" | jq -r '.fields.summary // empty')"
 title="$key: ${summary:-$key}"
 url="$JIRA_SITE/browse/$key"
+issue_meta="$(printf '%s' "$raw" | jq -r '[.fields.issuetype.name, .fields.status.name] | map(select(. != null and . != "")) | join(" · ")')"
+description="${issue_meta:+$issue_meta - }${summary:-$key} ($url)"
 
 slugify() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' \
@@ -105,7 +108,7 @@ if [ -n "$work" ]; then
 fi
 
 if [ -n "$repo_dir" ] && [ "$inside" = 0 ] && [ -n "${CMUX_WORKSPACE_ID:-}" ]; then
-  if cmux new-workspace --name "$title" --cwd "$repo_dir" --focus true \
+  if cmux new-workspace --name "$title" --description "$description" --cwd "$repo_dir" --focus true \
        --command "opencode --prompt '/story $key'" >/dev/null 2>&1; then
     nohup sh -c "sleep 6; cmux close-workspace --workspace '$CMUX_WORKSPACE_ID' --force" >/dev/null 2>&1 &
     disown 2>/dev/null || true
@@ -123,6 +126,8 @@ if [ -n "${CMUX_WORKSPACE_ID:-}" ]; then
     || echo "story: warning: could not rename cmux workspace" >&2
   cmux workspace-action --action set-color --color Olive --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 \
     || echo "story: warning: could not set cmux workspace colour" >&2
+  cmux workspace-action --action set-description --description "$description" --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 \
+    || echo "story: warning: could not set cmux workspace description" >&2
   pane="$(cmux identify --json 2>/dev/null | jq -r '.caller.pane_ref // empty' || true)"
   if [ -n "$pane" ]; then
     existing="$(cmux --json list-pane-surfaces --pane "$pane" --workspace "$CMUX_WORKSPACE_ID" 2>/dev/null \
@@ -141,7 +146,7 @@ if [ -n "${CMUX_WORKSPACE_ID:-}" ]; then
       || echo "story: warning: could not open $url in cmux" >&2
   fi
 else
-  echo "story: warning: CMUX_WORKSPACE_ID not set; skipped workspace rename and browser tab" >&2
+  echo "story: warning: CMUX_WORKSPACE_ID not set; skipped workspace rename, description and browser tab" >&2
 fi
 
 if [ -n "${OPENCODE_SESSION_ID:-}" ]; then
@@ -156,6 +161,7 @@ else
 fi
 
 echo "Title: $title"
+echo "Description: $description"
 echo "URL:   $url"
 [ -n "$work" ] && echo "Work:  $work"
 [ -n "$repo_dir" ] && echo "Repo:  $repo_dir"

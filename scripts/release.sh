@@ -4,7 +4,7 @@
 # worktree of the current repo on branch release/<VERSION>, branched from the
 # current HEAD, then restarts the release in a new cmux workspace whose shell and
 # OpenCode both start in that worktree. Names the cmux workspace and OpenCode
-# session "RELEASE: <VERSION>".
+# session "RELEASE: <VERSION>" and describes the workspace with the repo and branch.
 set -euo pipefail
 
 WORK_DIR="${RELEASE_WORK_DIR:-${STORY_WORK_DIR:-$HOME/work}}"
@@ -21,6 +21,8 @@ fi
 
 title="RELEASE: $version"
 branch="release/$version"
+repo_label="$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)")"
+description="Release $version of $repo_label on branch $branch"
 
 # Sets repo_dir to a worktree of $toplevel under $work, creating it when missing.
 ensure_worktree() {
@@ -76,7 +78,7 @@ if [ -n "$work" ]; then
 fi
 
 if [ -n "$repo_dir" ] && [ "$inside" = 0 ] && [ -n "${CMUX_WORKSPACE_ID:-}" ]; then
-  if cmux new-workspace --name "$title" --cwd "$repo_dir" --focus true \
+  if cmux new-workspace --name "$title" --description "$description" --cwd "$repo_dir" --focus true \
        --command "opencode --prompt '/release $version'" >/dev/null 2>&1; then
     nohup sh -c "sleep 6; cmux close-workspace --workspace '$CMUX_WORKSPACE_ID' --force" >/dev/null 2>&1 &
     disown 2>/dev/null || true
@@ -95,8 +97,10 @@ if [ -n "${CMUX_WORKSPACE_ID:-}" ]; then
     || echo "release: warning: could not rename cmux workspace" >&2
   cmux workspace-action --action set-color --color Purple --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 \
     || echo "release: warning: could not set cmux workspace colour" >&2
+  cmux workspace-action --action set-description --description "$description" --workspace "$CMUX_WORKSPACE_ID" >/dev/null 2>&1 \
+    || echo "release: warning: could not set cmux workspace description" >&2
 else
-  echo "release: warning: CMUX_WORKSPACE_ID not set; skipped workspace rename and colour" >&2
+  echo "release: warning: CMUX_WORKSPACE_ID not set; skipped workspace rename, colour and description" >&2
 fi
 
 if [ -n "${OPENCODE_SESSION_ID:-}" ]; then
@@ -111,6 +115,7 @@ else
 fi
 
 echo "Title:  $title"
+echo "Description: $description"
 [ -n "$work" ] && echo "Work:   $work"
 [ -n "$repo_dir" ] && echo "Repo:   $repo_dir"
 echo "Branch: $branch"
